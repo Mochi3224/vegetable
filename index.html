@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OpenGarden - 野菜生育管理システム</title>
+    <!-- CSS: Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Logic should be defined BEFORE Alpine.js is initialized -->
+    <script>
+        function gardenApp() {
+            return {
+                view: 'list',
+                darkMode: false,
+                locationName: '愛媛県 西条市 (うちぬきエリア)',
+                // Persistence via Alpine.js $persist
+                crops: Alpine.$persist([]),
+                newCrop: { type: '', plantDate: new Date().toISOString().split('T')[0] },
+                masterData: [
+                    { name: 'トマト', emoji: '🍅', cycle: 120, advice: [
+                        { d: 0, t: '定植後1週間は根を張らせるため、控えめな水やりを心がけます。' },
+                        { d: 14, t: '第一花房に実がついたら追肥を開始。わき芽摘みを忘れずに。' },
+                        { d: 60, t: '収穫適期です！朝のうちに収穫すると糖度が高く保てます。' }
+                    ]},
+                    { name: 'ナス', emoji: '🍆', cycle: 150, advice: [
+                        { d: 0, t: 'ナスは水食いです。「うちぬき」を朝夕たっぷり与えてください。' },
+                        { d: 21, t: '1番果は若いうちに収穫！これで株の勢いが増し、収穫期間が伸びます。' },
+                        { d: 75, t: '株が疲れてきたら更新剪定を。秋ナスのための準備時期です。' }
+                    ]},
+                    { name: 'キュウリ', emoji: '🥒', cycle: 80, advice: [
+                        { d: 0, t: '成長が非常に早いです。支柱を早めに立ててネットを準備しましょう。' },
+                        { d: 40, t: '収穫ピーク！18-20cmで毎日収穫してください。巨大化は株の負担。' },
+                        { d: 55, t: '肥料切れに注意。下葉の黄変は追肥を求めるサインです。' }
+                    ]},
+                    { name: 'ジャガイモ', emoji: '🥔', cycle: 110, advice: [
+                        { d: 14, t: '芽が出てきたら元気なものを1-2本残して芽かきを行います。' },
+                        { d: 45, t: '土寄せの時期。イモに日光が当たると毒素が出るのでしっかりと。' },
+                        { d: 95, t: '葉が黄色くなったら収穫。晴天が3日ほど続いた日に掘りましょう。' }
+                    ]}
+                ],
+
+                init() {
+                    console.log("Garden App Ready");
+                    if (this.darkMode) document.documentElement.classList.add('dark');
+                },
+
+                saveCrop() {
+                    if (!this.newCrop.type || !this.newCrop.plantDate) {
+                        return;
+                    }
+                    this.crops.push({
+                        id: Date.now(),
+                        type: this.newCrop.type,
+                        plantDate: this.newCrop.plantDate,
+                        logs: []
+                    });
+                    this.newCrop = { type: '', plantDate: new Date().toISOString().split('T')[0] };
+                    this.view = 'list';
+                },
+
+                deleteCrop(index) {
+                    this.crops.splice(index, 1);
+                },
+
+                logAction(index, action) {
+                    const now = new Date().toLocaleString('ja-JP');
+                    this.crops[index].logs.unshift(`${now}: ${action}を行いました`);
+                    if(this.crops[index].logs.length > 5) this.crops[index].logs.pop();
+                },
+
+                getProgress(crop) {
+                    const master = this.masterData.find(m => m.name === crop.type);
+                    if (!master) return 0;
+                    const elapsed = Math.floor((new Date() - new Date(crop.plantDate)) / (86400000));
+                    return Math.min(100, Math.max(5, Math.round((elapsed / master.cycle) * 100)));
+                },
+
+                getGrowthStage(crop) {
+                    const progress = this.getProgress(crop);
+                    if (progress < 15) return '活着期';
+                    if (progress < 45) return '成長期';
+                    if (progress < 85) return '収穫期';
+                    return '終了間際';
+                },
+
+                getDynamicAdvice(crop) {
+                    const master = this.masterData.find(m => m.name === crop.type);
+                    if (!master) return '';
+                    const elapsed = Math.floor((new Date() - new Date(crop.plantDate)) / (86400000));
+                    const currentAdvice = [...master.advice].reverse().find(a => elapsed >= a.d);
+                    return currentAdvice ? currentAdvice.t : '様子を観察しましょう。';
+                },
+
+                toggleDarkMode() {
+                    this.darkMode = !this.darkMode;
+                }
+            }
+        }
+
+        // Register the component when Alpine starts
+        document.addEventListener('alpine:init', () => {
+            Alpine.data('gardenApp', gardenApp);
+        });
+    </script>
+
+    <!-- JS: Alpine.js & Persist Plugin (Load AFTER logic) -->
+    <script src="https://cdn.jsdelivr.net/npm/@alpinejs/persist@3.x.x/dist/cdn.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+
+    <style>
+        [x-cloak] { display: none !important; }
+        .safe-area-bottom { padding-bottom: env(safe-area-inset-bottom); }
+        :focus { outline: 3px solid #10b981; outline-offset: 2px; }
+    </style>
+</head>
+<body x-data="gardenApp" x-init="init()" class="bg-gray-50 text-slate-900 font-sans antialiased pb-24 min-h-screen">
+
+    <!-- Header -->
+    <header class="bg-emerald-800 text-white p-4 shadow-lg sticky top-0 z-50">
+        <div class="container mx-auto flex justify-between items-center max-w-2xl">
+            <div>
+                <h1 class="text-xl font-black tracking-tight">OpenGarden</h1>
+                <p class="text-[10px] opacity-80 font-bold uppercase tracking-widest" x-text="locationName"></p>
+            </div>
+            <button @click="toggleDarkMode()" class="p-2 rounded-full hover:bg-emerald-700 transition-colors">
+                <svg x-show="!darkMode" class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364-6.364l-.707.707M6.343 17.657l-.707.707m12.728 0l-.707-.707M6.343 6.343l-.707-.707M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                <svg x-show="darkMode" class="w-6 h-6" fill="currentColor" viewBox="0 0 20 20"><path d="M17.293 13.293A8 8 0 016.707 2.707a8.001 8.001 0 1010.586 10.586z"></path></svg>
+            </button>
+        </div>
+    </header>
+
+    <main class="container mx-auto p-4 max-w-2xl" x-cloak>
+        
+        <!-- Dashboard / List View -->
+        <div x-show="view === 'list'" class="space-y-6">
+            <section>
+                <div class="flex items-center justify-between mb-4">
+                    <h2 class="text-lg font-bold flex items-center gap-2 text-slate-700">
+                        <span class="w-1.5 h-6 bg-emerald-500 rounded-full"></span>
+                        栽培中の作物
+                    </h2>
+                    <span class="text-xs font-bold bg-slate-200 text-slate-600 px-2 py-1 rounded" x-text="crops.length + ' 件'"></span>
+                </div>
+                
+                <!-- Empty State -->
+                <template x-if="crops.length === 0">
+                    <div class="bg-white p-10 rounded-3xl border-2 border-dashed border-slate-200 text-center">
+                        <div class="bg-slate-50 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
+                            <svg class="w-8 h-8 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path></svg>
+                        </div>
+                        <p class="text-slate-500 mb-6 font-medium">登録されている野菜がありません</p>
+                        <button @click="view = 'add'" class="bg-emerald-600 text-white px-8 py-3 rounded-2xl font-bold shadow-lg shadow-emerald-100 hover:bg-emerald-700 active:scale-95 transition">
+                            最初の野菜を登録
+                        </button>
+                    </div>
+                </template>
+
+                <!-- Crop Cards -->
+                <div class="grid gap-4">
+                    <template x-for="(crop, index) in crops" :key="crop.id">
+                        <div class="bg-white rounded-3xl p-5 shadow-sm border border-slate-100 relative overflow-hidden">
+                            <div class="absolute top-0 left-0 h-1 bg-emerald-100 w-full">
+                                <div class="h-full bg-emerald-500 transition-all duration-1000" :style="'width: ' + getProgress(crop) + '%'"></div>
+                            </div>
+
+                            <div class="flex justify-between items-start mb-3">
+                                <div>
+                                    <h3 class="text-xl font-black text-slate-800" x-text="crop.type"></h3>
+                                    <p class="text-[10px] text-slate-400 font-bold uppercase" x-text="'定植: ' + crop.plantDate"></p>
+                                </div>
+                                <div class="px-2.5 py-1 bg-emerald-50 text-emerald-700 rounded-lg text-[10px] font-black uppercase tracking-wider" x-text="getGrowthStage(crop)"></div>
+                            </div>
+
+                            <div class="bg-amber-50 rounded-2xl p-4 border border-amber-100 mb-4">
+                                <div class="flex items-center gap-2 mb-1">
+                                    <svg class="w-4 h-4 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                                    <span class="text-[10px] font-black text-amber-700 uppercase tracking-widest">現在の推奨アクション</span>
+                                </div>
+                                <p class="text-sm text-slate-700 leading-relaxed font-medium" x-text="getDynamicAdvice(crop)"></p>
+                            </div>
+
+                            <div class="flex justify-between items-center">
+                                <div class="flex gap-2">
+                                    <button @click="logAction(index, '水やり')" class="px-3 py-1.5 bg-blue-50 text-blue-600 rounded-xl text-xs font-bold hover:bg-blue-100 transition">水やり</button>
+                                    <button @click="logAction(index, '追肥')" class="px-3 py-1.5 bg-purple-50 text-purple-600 rounded-xl text-xs font-bold hover:bg-purple-100 transition">追肥</button>
+                                </div>
+                                <button @click="deleteCrop(index)" class="p-2 text-slate-300 hover:text-red-500 transition">
+                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                                </button>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </section>
+        </div>
+
+        <!-- Add View -->
+        <div x-show="view === 'add'" class="bg-white p-6 rounded-3xl shadow-xl border border-slate-100">
+            <h2 class="text-2xl font-black text-slate-800 mb-6">新規作物の登録</h2>
+            <div class="space-y-6">
+                <div>
+                    <label class="block text-xs font-black text-slate-400 uppercase tracking-widest mb-3">野菜を選択</label>
+                    <div class="grid grid-cols-2 gap-3">
+                        <template x-for="master in masterData">
+                            <button 
+                                @click="newCrop.type = master.name" 
+                                :class="newCrop.type === master.name ? 'border-emerald-500 bg-emerald-50 text-emerald-700 ring-2 ring-emerald-500/20' : 'border-slate-100 bg-white text-slate-600'"
+                                class="p-4 border-2 rounded-2xl text-sm font-bold transition-all text-center flex flex-col items-center gap-2"
+                            >
+                                <span class="text-2xl" x-text="master.emoji"></span>
+                                <span x-text="master.name"></span>
+                            </button>
+                        </template>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-black text-slate-400 uppercase tracking-widest mb-3">定植日</label>
+                    <input type="date" x-model="newCrop.plantDate" class="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl focus:border-emerald-500 outline-none font-bold text-slate-700">
+                </div>
+                <div class="pt-4 flex gap-3">
+                    <button @click="view = 'list'" class="flex-1 py-4 text-slate-400 font-bold hover:bg-slate-50 rounded-2xl transition">キャンセル</button>
+                    <button @click="saveCrop" class="flex-[2] bg-emerald-600 text-white py-4 rounded-2xl font-bold text-lg shadow-lg shadow-emerald-100 hover:bg-emerald-700 active:scale-95 transition">栽培スタート</button>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- Bottom Navigation -->
+    <nav class="fixed bottom-0 left-0 right-0 bg-white/90 backdrop-blur-lg border-t border-slate-100 px-8 py-4 flex justify-around items-center safe-area-bottom z-50">
+        <button @click="view = 'list'" class="p-2 transition-transform active:scale-90" :class="view === 'list' ? 'text-emerald-600' : 'text-slate-300'">
+            <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 6h16M4 12h16M4 18h16"></path></svg>
+        </button>
+        <button @click="view = 'add'" class="bg-emerald-600 p-4 rounded-full shadow-xl shadow-emerald-200 -mt-14 border-4 border-white transition-transform hover:scale-105 active:scale-90">
+            <svg class="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M12 4v16m8-8H4"></path></svg>
+        </button>
+        <div class="p-2 text-slate-300 opacity-50">
+            <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
+        </div>
+    </nav>
+
+</body>
+</html>
